@@ -2,26 +2,43 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\Product;
-use Filament\Widgets\StatsOverviewWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
+use App\Models\Order;
+use Filament\Widgets\ChartWidget;
+use Illuminate\Support\Facades\DB;
 
-class DashboardKpis extends StatsOverviewWidget
+class CashInflowChart extends ChartWidget
 {
-    protected function getStats(): array
+    protected ?string $heading = 'Cash Inflow';
+
+    protected function getData(): array
     {
+        $orders = Order::query()
+            ->selectRaw('MONTH(created_at) as month')
+            ->selectRaw('SUM(total_price) as total')
+            ->whereYear('created_at', now()->year)
+            ->groupBy(DB::raw('MONTH(created_at)'))
+            ->orderBy('month')
+            ->pluck('total', 'month');
+
         return [
-            Stat::make('Total Products', Product::count())
-                ->description('Total registered products')
-                ->color('primary'),
-
-            Stat::make('Active Products', Product::where('status', 1)->count())
-                ->description('Currently active products')
-                ->color('success'),
-
-            Stat::make('Inactive Products', Product::where('status', 0)->count())
-                ->description('Currently inactive products')
-                ->color('danger'),
+            'datasets' => [
+                [
+                    'label' => 'Cash Inflow',
+                    'data' => collect(range(1, 12))
+                        ->map(fn ($month) => (float) ($orders[$month] ?? 0))
+                        ->toArray(),
+                ],
+            ],
+            'labels' => [
+                'Jan', 'Feb', 'Mar', 'Apr',
+                'May', 'Jun', 'Jul', 'Aug',
+                'Sep', 'Oct', 'Nov', 'Dec',
+            ],
         ];
+    }
+
+    protected function getType(): string
+    {
+        return 'line';
     }
 }
