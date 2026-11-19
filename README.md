@@ -1,12 +1,3 @@
-TextColumn::make('description')
-    ->limit(40)
-    ->action(
-        Tables\Actions\Action::make('viewDescription')
-            ->modalHeading('Product Description')
-            ->modalContent(fn ($record) => view(
-                'filament.modals.description',
-                ['description' => $record->description]
-            ))
-            ->modalSubmitAction(false)
-            ->modalCancelActionLabel('Close')
-    );
+<div class="p-4 text-sm leading-8 text-gray-700 dark:text-gray-200 whitespace-pre-line">
+    {{ $description }}
+</div>
