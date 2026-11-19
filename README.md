@@ -2,63 +2,68 @@
 
 namespace App\Filament\Widgets;
 
-use App\Models\Order;
-use Filament\Widgets\StatsOverviewWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
+use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\DB;
 
-class OrdersKpis extends StatsOverviewWidget
+class RepeatOrdersChart extends ChartWidget
 {
-    protected function getStats(): array
+    protected ?string $heading = 'Monthly Repeat Orders';
+
+    protected function getData(): array
     {
-        $totalOrders = Order::count();
-
-        $customers = DB::table('orders')
-            ->select('phone_number')
-            ->selectRaw('COUNT(*) as orders_count')
-            ->whereNotNull('phone_number')
-            ->where('phone_number', '!=', '')
-            ->groupBy('phone_number')
-            ->get();
-
-        $totalCustomers = $customers->count();
-
-        // Customers with more than one order
-        $repeatCustomers = $customers
-            ->where('orders_count', '>', 1)
-            ->count();
-
-        // Orders beyond each customer's first order
-        $repeatOrders = $customers->sum(
-            fn ($customer) => max(0, $customer->orders_count - 1)
-        );
-
-        $repeatCustomerRate = $totalCustomers > 0
-            ? ($repeatCustomers / $totalCustomers) * 100
-            : 0;
-
-        $repeatOrderRate = $totalOrders > 0
-            ? ($repeatOrders / $totalOrders) * 100
-            : 0;
+        $orders = DB::table('orders as o')
+            ->selectRaw('MONTH(o.created_at) as month')
+            ->selectRaw('COUNT(*) as total')
+            ->whereYear('o.created_at', now()->year)
+            ->whereNotNull('o.phone_number')
+            ->where('o.phone_number', '!=', '')
+            ->whereExists(function ($query) {
+                $query->select(DB::raw(1))
+                    ->from('orders as previous')
+                    ->whereColumn(
+                        'previous.phone_number',
+                        'o.phone_number'
+                    )
+                    ->where(function ($query) {
+                        $query->whereColumn(
+                            'previous.created_at',
+                            '<',
+                            'o.created_at'
+                        )->orWhere(function ($query) {
+                            $query->whereColumn(
+                                'previous.created_at',
+                                '=',
+                                'o.created_at'
+                            )->whereColumn(
+                                'previous.id',
+                                '<',
+                                'o.id'
+                            );
+                        });
+                    });
+            })
+            ->groupByRaw('MONTH(o.created_at)')
+            ->pluck('total', 'month');
 
         return [
-            Stat::make('Total Orders', number_format($totalOrders))
-                ->description('All orders')
-                ->icon('heroicon-o-shopping-bag'),
-
-            Stat::make(
-                'Repeat Customer Rate',
-                number_format($repeatCustomerRate, 2) . '%'
-            )
-                ->description("$repeatCustomers repeat customers out of $totalCustomers")
-                ->icon('heroicon-o-users'),
-
-            Stat::make(
-                'Repeat Order Rate',
-                number_format($repeatOrderRate, 2) . '%'
-            )
-                ->description("$repeatOrders repeat orders")
-                ->icon('heroicon-o-arrow-path'),
+            'datasets' => [
+                [
+                    'label' => 'Repeat Orders',
+                    'data' => collect(range(1, 12))
+                        ->map(fn ($month) => (int) ($orders[$month] ?? 0))
+                        ->toArray(),
+                ],
+            ],
+            'labels' => [
+                'Jan', 'Feb', 'Mar', 'Apr',
+                'May', 'Jun', 'Jul', 'Aug',
+                'Sep', 'Oct', 'Nov', 'Dec',
+            ],
         ];
+    }
+
+    protected function getType(): string
+    {
+        return 'bar';
     }
 }
