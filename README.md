@@ -6,15 +6,15 @@ use App\Models\Order;
 use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\DB;
 
-class CashInflowChart extends ChartWidget
+class OrdersCountChart extends ChartWidget
 {
-    protected ?string $heading = 'Cash Inflow';
+    protected ?string $heading = 'Total Orders';
 
     protected function getData(): array
     {
         $orders = Order::query()
             ->selectRaw('MONTH(created_at) as month')
-            ->selectRaw('SUM(total_price) as total')
+            ->selectRaw('COUNT(*) as total')
             ->whereYear('created_at', now()->year)
             ->groupBy(DB::raw('MONTH(created_at)'))
             ->orderBy('month')
@@ -23,9 +23,9 @@ class CashInflowChart extends ChartWidget
         return [
             'datasets' => [
                 [
-                    'label' => 'Cash Inflow',
+                    'label' => 'Orders',
                     'data' => collect(range(1, 12))
-                        ->map(fn ($month) => (float) ($orders[$month] ?? 0))
+                        ->map(fn ($month) => (int) ($orders[$month] ?? 0))
                         ->toArray(),
                 ],
             ],
@@ -39,6 +39,6 @@ class CashInflowChart extends ChartWidget
 
     protected function getType(): string
     {
-        return 'line';
+        return 'bar';
     }
 }
