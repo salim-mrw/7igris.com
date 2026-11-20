@@ -7,46 +7,24 @@ use App\Models\OrderItem;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
-class RevenueStatsOverview extends StatsOverviewWidget
+class SingleDiscountKpis extends StatsOverviewWidget
 {
     protected function getStats(): array
     {
-        // العائد الكلي
-        $totalRevenue = Order::sum('total');
+        $discount = Order::whereHas('items', function ($query) {
+            $query->whereNotNull('product_id');
+        })->sum('discount');
 
-        // عائد التحاليل المفردة
-        $singleProductsRevenue = OrderItem::whereNotNull('product_id')
-            ->sum('total');
+        $revenue = OrderItem::whereNotNull('product_id')->sum('total');
 
-        // عائد البكجات
-        $packagesRevenue = $totalRevenue - $singleProductsRevenue;
+        $rate = ($revenue + $discount) > 0
+            ? ($discount / ($revenue + $discount)) * 100
+            : 0;
 
         return [
+            Stat::make('إجمالي الخصومات', number_format($discount) . ' د.ع'),
 
-            Stat::make(
-                'العائد الكلي',
-                number_format($totalRevenue) . ' د.ع'
-            )
-                ->description('إجمالي عائد الطلبات')
-                ->descriptionIcon('heroicon-m-banknotes')
-                ->color('success'),
-
-            Stat::make(
-                'عائد التحاليل المفردة',
-                number_format($singleProductsRevenue) . ' د.ع'
-            )
-                ->description('الطلبات التي تحتوي على product_id')
-                ->descriptionIcon('heroicon-m-beaker')
-                ->color('info'),
-
-            Stat::make(
-                'عائد البكجات',
-                number_format($packagesRevenue) . ' د.ع'
-            )
-                ->description('العائد الكلي ناقص عائد التحاليل المفردة')
-                ->descriptionIcon('heroicon-m-archive-box')
-                ->color('warning'),
-
+            Stat::make('معدل الخصم', number_format($rate, 2) . '%'),
         ];
     }
 }
