@@ -1,64 +1,42 @@
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\FileUpload;
-use Filament\Schemas\Schema;
+<?php
 
-public static function form(Schema $schema): Schema
+namespace App\Filament\Widgets;
+
+use App\Models\Offer;
+use Filament\Widgets\Widget;
+
+class OffersGallery extends Widget
 {
-    return $schema
-        ->components([
-            TextInput::make('name')
-                ->label('Offer Name')
-                ->required()
-                ->maxLength(255),
+    protected string $view = 'filament.widgets.offers-gallery';
 
-            FileUpload::make('img')
-                ->label('Slider Image')
-                ->image()
-                ->disk('public')
-                ->directory('offers')
-                ->visibility('public')
-                ->required()
-                ->imageEditor(),
-        ]);
+    protected int | string | array $columnSpan = 'full';
+
+    protected function getViewData(): array
+    {
+        return [
+            'offers' => Offer::latest()->get(),
+        ];
+    }
 }
 
-use Filament\Tables\Table;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\ImageColumn;
-use Filament\Actions\EditAction;
-use Filament\Actions\DeleteAction;
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
 
-public static function table(Table $table): Table
-{
-    return $table
-        ->columns([
-            ImageColumn::make('img')
-                ->label('Image')
-                ->disk('public')
-                ->height(80)
-                ->width(140),
+    @foreach ($offers as $offer)
+        <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
 
-            TextColumn::make('name')
-                ->label('Offer Name')
-                ->searchable()
-                ->sortable(),
+            <img
+                src="{{ asset('storage/' . $offer->img) }}"
+                alt="{{ $offer->name }}"
+                class="w-full aspect-video object-cover"
+            >
 
-            TextColumn::make('created_at')
-                ->dateTime()
-                ->sortable(),
-        ])
-        ->recordActions([
-            EditAction::make(),
-            DeleteAction::make(),
-        ]);
-}
+            <div class="p-3">
+                <h3 class="font-semibold text-gray-900 dark:text-white">
+                    {{ $offer->name }}
+                </h3>
+            </div>
 
-protected static function booted(): void
-{
-    static::deleting(function ($offer) {
-        if ($offer->img) {
-            \Illuminate\Support\Facades\Storage::disk('public')
-                ->delete($offer->img);
-        }
-    });
-}
+        </div>
+    @endforeach
+
+</div>
