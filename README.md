@@ -3,110 +3,154 @@
 namespace App\Filament\Widgets;
 
 use Illuminate\Support\Facades\DB;
-use Filament\Widgets\StatsOverviewWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
+use Filament\Widgets\ChartWidget;
 
-class ProfitDistributionKpis extends StatsOverviewWidget
+class ProfitMarginsChart extends ChartWidget
 {
-    protected function getStats(): array
+    protected ?string $heading = 'Company & Laboratory Profit Margins';
+
+    protected function getData(): array
     {
-        // Single analyses revenue for brand ID 1
-        $singleBrand1 = DB::table('order_items')
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->whereNotNull('order_items.product_id')
-            ->where('orders.brand_id', 1)
-            ->sum('order_items.total');
+        // Monthly revenue by item category
+        $monthlyRevenue = DB::table('orders')
+            ->join('order_items', 'orders.id', '=', 'order_items.order_id')
+            ->selectRaw("
+                DATE_FORMAT(orders.created_at, '%Y-%m') as month,
 
-        // Single analyses revenue for other brands
-        $singleOtherBrands = DB::table('order_items')
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->whereNotNull('order_items.product_id')
-            ->where('orders.brand_id', '!=', 1)
-            ->sum('order_items.total');
+                SUM(
+                    CASE
+                        WHEN order_items.product_id IS NOT NULL
+                        AND orders.brand_id = 1
+                        THEN order_items.total
+                        ELSE 0
+                    END
+                ) as single_brand1,
 
-        // Packages revenue for all brands
-        $packagesRevenue = DB::table('order_items')
-            ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->whereNull('order_items.product_id')
-            ->sum('order_items.total');
+                SUM(
+                    CASE
+                        WHEN order_items.product_id IS NOT NULL
+                        AND orders.brand_id != 1
+                        THEN order_items.total
+                        ELSE 0
+                    END
+                ) as single_other,
 
-        // Discounts for orders containing single analyses from brand ID 1
-        $discountBrand1 = DB::table('orders')
-            ->where('brand_id', 1)
+                SUM(
+                    CASE
+                        WHEN order_items.product_id IS NULL
+                        THEN order_items.total
+                        ELSE 0
+                    END
+                ) as packages
+            ")
+            ->groupBy('month')
+            ->orderBy('month')
+            ->get()
+            ->keyBy('month');
+
+        // Monthly discounts for orders containing single analyses
+        $monthlyDiscounts = DB::table('orders')
             ->whereExists(function ($query) {
                 $query->select(DB::raw(1))
                     ->from('order_items')
                     ->whereColumn('order_items.order_id', 'orders.id')
                     ->whereNotNull('order_items.product_id');
             })
-            ->sum('discount');
+            ->selectRaw("
+                DATE_FORMAT(created_at, '%Y-%m') as month,
 
-        // Discounts for orders containing single analyses from other brands
-        $discountOtherBrands = DB::table('orders')
-            ->where('brand_id', '!=', 1)
-            ->whereExists(function ($query) {
-                $query->select(DB::raw(1))
-                    ->from('order_items')
-                    ->whereColumn('order_items.order_id', 'orders.id')
-                    ->whereNotNull('order_items.product_id');
-            })
-            ->sum('discount');
+                SUM(
+                    CASE
+                        WHEN brand_id = 1
+                        THEN discount
+                        ELSE 0
+                    END
+                ) as discount_brand1,
 
-        // Net revenue after discounts
-        $singleBrand1Net = $singleBrand1 - $discountBrand1;
+                SUM(
+                    CASE
+                        WHEN brand_id != 1
+                        THEN discount
+                        ELSE 0
+                    END
+                ) as discount_other
+            ")
+            ->groupBy('month')
+            ->get()
+            ->keyBy('month');
 
-        $singleOtherBrandsNet = $singleOtherBrands - $discountOtherBrands;
+        $labels = [];
+        $companyMargins = [];
+        $labMargins = [];
 
-        // Total net revenue
-        $totalRevenue = $singleBrand1Net
-            + $singleOtherBrandsNet
-            + $packagesRevenue;
+        foreach ($monthlyRevenue as $month => $data) {
 
-        // Profit distribution
-        $driverProfit = $totalRevenue * 0.15;
+            // Gross revenue
+            $singleBrand1 = (float) $data->single_brand1;
+            $singleOther = (float) $data->single_other;
+            $packages = (float) $data->packages;
 
-        $labProfit = ($singleBrand1Net * 0.50)
-            + ($singleOtherBrandsNet * 0.75)
-            + ($packagesRevenue * 0.75);
+            // Discounts
+            $discountBrand1 = (float) (
+                $monthlyDiscounts[$month]->discount_brand1 ?? 0
+            );
 
-        $companyProfit = ($singleBrand1Net * 0.35)
-            + ($singleOtherBrandsNet * 0.10)
-            + ($packagesRevenue * 0.10);
+            $discountOther = (float) (
+                $monthlyDiscounts[$month]->discount_other ?? 0
+            );
 
-        // Profit margins
-        $labMargin = $totalRevenue > 0
-            ? ($labProfit / $totalRevenue) * 100
-            : 0;
+            // Net revenue after discounts
+            $singleBrand1Net = $singleBrand1 - $discountBrand1;
 
-        $companyMargin = $totalRevenue > 0
-            ? ($companyProfit / $totalRevenue) * 100
-            : 0;
+            $singleOtherNet = $singleOther - $discountOther;
+
+            // Total net revenue
+            $totalRevenue = $singleBrand1Net
+                + $singleOtherNet
+                + $packages;
+
+            // Profit distribution
+            $labProfit = ($singleBrand1Net * 0.50)
+                + ($singleOtherNet * 0.75)
+                + ($packages * 0.75);
+
+            $companyProfit = ($singleBrand1Net * 0.35)
+                + ($singleOtherNet * 0.10)
+                + ($packages * 0.10);
+
+            // Profit margins
+            $labMargin = $totalRevenue > 0
+                ? ($labProfit / $totalRevenue) * 100
+                : 0;
+
+            $companyMargin = $totalRevenue > 0
+                ? ($companyProfit / $totalRevenue) * 100
+                : 0;
+
+            $labels[] = $month;
+
+            $labMargins[] = round($labMargin, 2);
+
+            $companyMargins[] = round($companyMargin, 2);
+        }
 
         return [
-            Stat::make(
-                'Driver Profit',
-                number_format($driverProfit) . ' IQD'
-            ),
-
-            Stat::make(
-                'Laboratory Profit',
-                number_format($labProfit) . ' IQD'
-            ),
-
-            Stat::make(
-                'Company Profit',
-                number_format($companyProfit) . ' IQD'
-            ),
-
-            Stat::make(
-                'Laboratory Profit Margin',
-                number_format($labMargin, 2) . '%'
-            ),
-
-            Stat::make(
-                'Company Profit Margin',
-                number_format($companyMargin, 2) . '%'
-            ),
+            'datasets' => [
+                [
+                    'label' => 'Company Profit Margin',
+                    'data' => $companyMargins,
+                ],
+                [
+                    'label' => 'Laboratory Profit Margin',
+                    'data' => $labMargins,
+                ],
+            ],
+            'labels' => $labels,
         ];
+    }
+
+    protected function getType(): string
+    {
+        return 'line';
     }
 }
