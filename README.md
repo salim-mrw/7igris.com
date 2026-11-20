@@ -1,40 +1,64 @@
-<?php
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\FileUpload;
+use Filament\Schemas\Schema;
 
-namespace App\Filament\Widgets;
-
-use Illuminate\Support\Facades\DB;
-use Filament\Widgets\StatsOverviewWidget;
-use Filament\Widgets\StatsOverviewWidget\Stat;
-
-class PackagesKpis extends StatsOverviewWidget
+public static function form(Schema $schema): Schema
 {
-    protected function getStats(): array
-    {
-        $totalPackages = DB::table('packages')->count();
+    return $schema
+        ->components([
+            TextInput::make('name')
+                ->label('Offer Name')
+                ->required()
+                ->maxLength(255),
 
-        $activePackages = DB::table('packages')
-            ->where('status', 1)
-            ->count();
+            FileUpload::make('img')
+                ->label('Slider Image')
+                ->image()
+                ->disk('public')
+                ->directory('offers')
+                ->visibility('public')
+                ->required()
+                ->imageEditor(),
+        ]);
+}
 
-        $inactivePackages = DB::table('packages')
-            ->where('status', 0)
-            ->count();
+use Filament\Tables\Table;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ImageColumn;
+use Filament\Actions\EditAction;
+use Filament\Actions\DeleteAction;
 
-        return [
-            Stat::make('Total Packages', number_format($totalPackages))
-                ->description('All packages')
-                ->icon('heroicon-o-cube')
-                ->color('primary'),
+public static function table(Table $table): Table
+{
+    return $table
+        ->columns([
+            ImageColumn::make('img')
+                ->label('Image')
+                ->disk('public')
+                ->height(80)
+                ->width(140),
 
-            Stat::make('Active Packages', number_format($activePackages))
-                ->description('Currently active packages')
-                ->icon('heroicon-o-check-circle')
-                ->color('success'),
+            TextColumn::make('name')
+                ->label('Offer Name')
+                ->searchable()
+                ->sortable(),
 
-            Stat::make('Inactive Packages', number_format($inactivePackages))
-                ->description('Currently inactive packages')
-                ->icon('heroicon-o-x-circle')
-                ->color('danger'),
-        ];
-    }
+            TextColumn::make('created_at')
+                ->dateTime()
+                ->sortable(),
+        ])
+        ->recordActions([
+            EditAction::make(),
+            DeleteAction::make(),
+        ]);
+}
+
+protected static function booted(): void
+{
+    static::deleting(function ($offer) {
+        if ($offer->img) {
+            \Illuminate\Support\Facades\Storage::disk('public')
+                ->delete($offer->img);
+        }
+    });
 }
