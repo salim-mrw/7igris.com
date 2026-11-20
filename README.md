@@ -1,53 +1,130 @@
-<div class="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory">
+<div class="offers-gallery">
 
     @forelse ($offers as $offer)
 
-        <div class="flex-shrink-0 w-64 snap-start
-                    rounded-xl border border-gray-200 dark:border-gray-700
-                    bg-white dark:bg-gray-900
-                    shadow-sm overflow-hidden">
+        <div class="offer-card">
 
-            {{-- Image --}}
-            <div class="p-3 pb-0">
+            <div class="offer-card-image">
                 <img
                     src="{{ asset('storage/' . $offer->img) }}"
                     alt="{{ $offer->name }}"
-                    class="w-full h-36 object-cover rounded-lg"
                     loading="lazy"
                 >
             </div>
 
-            {{-- Content --}}
-            <div class="p-4">
-
-                <div class="flex items-center justify-between gap-3">
-
-                    <div class="min-w-0">
-                        <h3 class="text-sm font-semibold text-gray-950 dark:text-white truncate">
-                            {{ $offer->name }}
-                        </h3>
-
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                            Offer #{{ $offer->id }}
-                        </p>
+            <div class="offer-card-content">
+                <div>
+                    <div class="offer-card-title">
+                        {{ $offer->name }}
                     </div>
 
-                    <div class="flex-shrink-0">
-                        <x-heroicon-o-photo class="w-6 h-6 text-primary-500" />
+                    <div class="offer-card-subtitle">
+                        Offer #{{ $offer->id }}
                     </div>
-
                 </div>
 
+                <div class="offer-card-icon">
+                    <x-heroicon-o-photo />
+                </div>
             </div>
 
         </div>
 
     @empty
-
-        <div class="w-full rounded-xl border border-gray-200 dark:border-gray-700 p-6 text-center">
-            <p class="text-sm text-gray-500">No offers available</p>
+        <div class="offers-empty">
+            No offers available
         </div>
-
     @endforelse
 
 </div>
+
+<style>
+    .offers-gallery {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 16px;
+        width: 100%;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 4px 2px 16px;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .offer-card {
+        flex: 0 0 280px;
+        min-width: 280px;
+        overflow: hidden;
+        border: 1px solid rgb(128 128 128 / 20%);
+        border-radius: 12px;
+        background: var(--fi-card-bg, white);
+        scroll-snap-align: start;
+        transition: border-color .2s, transform .2s;
+    }
+
+    .offer-card:hover {
+        transform: translateY(-3px);
+        border-color: #009999;
+    }
+
+    .offer-card-image {
+        width: 100%;
+        height: 155px;
+        overflow: hidden;
+        background: #f1f5f9;
+    }
+
+    .offer-card-image img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+    }
+
+    .offer-card-content {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px;
+    }
+
+    .offer-card-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--fi-text, inherit);
+    }
+
+    .offer-card-subtitle {
+        margin-top: 5px;
+        font-size: 12px;
+        color: #929292;
+    }
+
+    .offer-card-icon {
+        width: 38px;
+        height: 38px;
+        flex: 0 0 38px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        color: #009999;
+        background: rgb(0 153 153 / 10%);
+    }
+
+    .offer-card-icon svg {
+        width: 21px;
+        height: 21px;
+    }
+
+    .offers-empty {
+        padding: 25px;
+        color: #888;
+    }
+
+    .dark .offer-card {
+        background: #18181b;
+        border-color: #3f3f46;
+    }
+</style>
