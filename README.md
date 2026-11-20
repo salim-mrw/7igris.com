@@ -1,65 +1,52 @@
-<x-filament-widgets::widget>
+<?php
 
-    <div
-        dir="ltr"
-        style="
-            display: flex;
-            flex-wrap: nowrap;
-            gap: 16px;
-            overflow-x: auto;
-            padding: 5px 3px 12px;
-            scroll-snap-type: x mandatory;
-        "
-    >
+namespace App\Filament\Widgets;
 
-        @foreach ($offers as $offer)
+use App\Models\Order;
+use App\Models\OrderItem;
+use Filament\Widgets\StatsOverviewWidget;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 
-            <div style="
-                position: relative;
-                flex: 0 0 300px;
-                width: 300px;
-                scroll-snap-align: start;
-                overflow: hidden;
-                border-radius: 14px;
-            ">
+class RevenueStatsOverview extends StatsOverviewWidget
+{
+    protected function getStats(): array
+    {
+        // العائد الكلي
+        $totalRevenue = Order::sum('total');
 
-                <img
-                    src="{{ asset('storage/' . $offer->img) }}"
-                    alt="{{ $offer->name }}"
-                    loading="lazy"
-                    style="
-                        display: block;
-                        width: 100%;
-                        height: 170px;
-                        object-fit: cover;
-                        border-radius: 14px;
-                    "
-                >
+        // عائد التحاليل المفردة
+        $singleProductsRevenue = OrderItem::whereNotNull('product_id')
+            ->sum('total');
 
-                {{-- Name Badge --}}
-                <div style="
-                    position: absolute;
-                    top: 12px;
-                    left: 12px;
-                    padding: 7px 13px;
-                    border-radius: 8px;
-                    background: rgba(0, 0, 0, 0.65);
-                    color: white;
-                    font-size: 13px;
-                    font-weight: 600;
-                    backdrop-filter: blur(8px);
-                    max-width: calc(100% - 24px);
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    white-space: nowrap;
-                ">
-                    {{ $offer->name }}
-                </div>
+        // عائد البكجات
+        $packagesRevenue = $totalRevenue - $singleProductsRevenue;
 
-            </div>
+        return [
 
-        @endforeach
+            Stat::make(
+                'العائد الكلي',
+                number_format($totalRevenue) . ' د.ع'
+            )
+                ->description('إجمالي عائد الطلبات')
+                ->descriptionIcon('heroicon-m-banknotes')
+                ->color('success'),
 
-    </div>
+            Stat::make(
+                'عائد التحاليل المفردة',
+                number_format($singleProductsRevenue) . ' د.ع'
+            )
+                ->description('الطلبات التي تحتوي على product_id')
+                ->descriptionIcon('heroicon-m-beaker')
+                ->color('info'),
 
-</x-filament-widgets::widget>
+            Stat::make(
+                'عائد البكجات',
+                number_format($packagesRevenue) . ' د.ع'
+            )
+                ->description('العائد الكلي ناقص عائد التحاليل المفردة')
+                ->descriptionIcon('heroicon-m-archive-box')
+                ->color('warning'),
+
+        ];
+    }
+}
