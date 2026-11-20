@@ -2,41 +2,36 @@
 
 namespace App\Filament\Widgets;
 
-use Filament\Widgets\ChartWidget;
 use Illuminate\Support\Facades\DB;
+use Filament\Widgets\StatsOverviewWidget;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 
-class ProfitMarginsChart extends ChartWidget
+class ProfitDistributionKpis extends StatsOverviewWidget
 {
-    protected ?string $heading = 'Company & Laboratory Profit Margins';
-
-    protected function getData(): array
+    protected function getStats(): array
     {
-        // Total monthly revenue
-        $monthlyRevenue = DB::table('orders')
-            ->selectRaw("
-                DATE_FORMAT(created_at, '%Y-%m') as month,
-                SUM(total) as total_revenue
-            ")
-            ->groupBy('month')
-            ->orderBy('month')
-            ->get()
-            ->keyBy('month');
-
-        // Monthly single analyses revenue for brand ID 1
-        $monthlySingleRevenue = DB::table('order_items')
+        // Single analyses revenue for brand ID 1
+        $singleBrand1 = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->where('orders.brand_id', 1)
             ->whereNotNull('order_items.product_id')
-            ->selectRaw("
-                DATE_FORMAT(orders.created_at, '%Y-%m') as month,
-                SUM(order_items.total) as revenue
-            ")
-            ->groupBy('month')
-            ->get()
-            ->keyBy('month');
+            ->where('orders.brand_id', 1)
+            ->sum('order_items.total');
 
-        // Monthly discounts for single analyses of brand ID 1
-        $monthlyDiscounts = DB::table('orders')
+        // Single analyses revenue for other brands
+        $singleOtherBrands = DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNotNull('order_items.product_id')
+            ->where('orders.brand_id', '!=', 1)
+            ->sum('order_items.total');
+
+        // Packages revenue for all brands
+        $packagesRevenue = DB::table('order_items')
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNull('order_items.product_id')
+            ->sum('order_items.total');
+
+        // Discounts for orders containing single analyses from brand ID 1
+        $discountBrand1 = DB::table('orders')
             ->where('brand_id', 1)
             ->whereExists(function ($query) {
                 $query->select(DB::raw(1))
@@ -44,78 +39,74 @@ class ProfitMarginsChart extends ChartWidget
                     ->whereColumn('order_items.order_id', 'orders.id')
                     ->whereNotNull('order_items.product_id');
             })
-            ->selectRaw("
-                DATE_FORMAT(created_at, '%Y-%m') as month,
-                SUM(discount) as discount
-            ")
-            ->groupBy('month')
-            ->get()
-            ->keyBy('month');
+            ->sum('discount');
 
-        $labels = [];
-        $companyMargins = [];
-        $labMargins = [];
+        // Discounts for orders containing single analyses from other brands
+        $discountOtherBrands = DB::table('orders')
+            ->where('brand_id', '!=', 1)
+            ->whereExists(function ($query) {
+                $query->select(DB::raw(1))
+                    ->from('order_items')
+                    ->whereColumn('order_items.order_id', 'orders.id')
+                    ->whereNotNull('order_items.product_id');
+            })
+            ->sum('discount');
 
-        foreach ($monthlyRevenue as $month => $data) {
+        // Net revenue after discounts
+        $singleBrand1Net = $singleBrand1 - $discountBrand1;
 
-            $totalRevenue = (float) $data->total_revenue;
+        $singleOtherBrandsNet = $singleOtherBrands - $discountOtherBrands;
 
-            $singleRevenue = (float) (
-                $monthlySingleRevenue[$month]->revenue ?? 0
-            );
+        // Total net revenue
+        $totalRevenue = $singleBrand1Net
+            + $singleOtherBrandsNet
+            + $packagesRevenue;
 
-            $discount = (float) (
-                $monthlyDiscounts[$month]->discount ?? 0
-            );
+        // Profit distribution
+        $driverProfit = $totalRevenue * 0.15;
 
-            // Net single analyses revenue for brand ID 1
-            $singleNet = $singleRevenue - $discount;
+        $labProfit = ($singleBrand1Net * 0.50)
+            + ($singleOtherBrandsNet * 0.75)
+            + ($packagesRevenue * 0.75);
 
-            // Remaining revenue
-            $otherRevenue = $totalRevenue - $singleNet;
+        $companyProfit = ($singleBrand1Net * 0.35)
+            + ($singleOtherBrandsNet * 0.10)
+            + ($packagesRevenue * 0.10);
 
-            // Profit distribution
-            $labProfit = ($singleNet * 0.50)
-                + ($otherRevenue * 0.75);
+        // Profit margins
+        $labMargin = $totalRevenue > 0
+            ? ($labProfit / $totalRevenue) * 100
+            : 0;
 
-            $companyProfit = ($singleNet * 0.35)
-                + ($otherRevenue * 0.10);
-
-            // Profit margins
-            $labMargin = $totalRevenue > 0
-                ? ($labProfit / $totalRevenue) * 100
-                : 0;
-
-            $companyMargin = $totalRevenue > 0
-                ? ($companyProfit / $totalRevenue) * 100
-                : 0;
-
-            $labels[] = $month;
-            $labMargins[] = round($labMargin, 2);
-            $companyMargins[] = round($companyMargin, 2);
-        }
+        $companyMargin = $totalRevenue > 0
+            ? ($companyProfit / $totalRevenue) * 100
+            : 0;
 
         return [
-            'datasets' => [
-                [
-                    'label' => 'Company Profit Margin',
-                    'data' => $companyMargins,
-                    'borderColor' => '#0D9488',
-                    'backgroundColor' => '#0D9488',
-                ],
-                [
-                    'label' => 'Laboratory Profit Margin',
-                    'data' => $labMargins,
-                    'borderColor' => '#3B82F6',
-                    'backgroundColor' => '#3B82F6',
-                ],
-            ],
-            'labels' => $labels,
-        ];
-    }
+            Stat::make(
+                'Driver Profit',
+                number_format($driverProfit) . ' IQD'
+            ),
 
-    protected function getType(): string
-    {
-        return 'line';
+            Stat::make(
+                'Laboratory Profit',
+                number_format($labProfit) . ' IQD'
+            ),
+
+            Stat::make(
+                'Company Profit',
+                number_format($companyProfit) . ' IQD'
+            ),
+
+            Stat::make(
+                'Laboratory Profit Margin',
+                number_format($labMargin, 2) . '%'
+            ),
+
+            Stat::make(
+                'Company Profit Margin',
+                number_format($companyMargin, 2) . '%'
+            ),
+        ];
     }
 }
