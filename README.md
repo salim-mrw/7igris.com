@@ -6,12 +6,17 @@ use Illuminate\Support\Facades\DB;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
-class SingleDiscountKpis extends StatsOverviewWidget
+class ProfitDistributionKpis extends StatsOverviewWidget
 {
     protected function getStats(): array
     {
-        // إجمالي خصومات التحاليل المفردة
-        $discount = DB::table('orders')
+        // عائد التحاليل المفردة قبل الخصم
+        $singleRevenue = DB::table('order_items')
+            ->whereNotNull('product_id')
+            ->sum('total');
+
+        // إجمالي خصومات الطلبات التي تحتوي تحاليل مفردة
+        $singleDiscount = DB::table('orders')
             ->whereExists(function ($query) {
                 $query->select(DB::raw(1))
                     ->from('order_items')
@@ -20,20 +25,41 @@ class SingleDiscountKpis extends StatsOverviewWidget
             })
             ->sum('discount');
 
-        // إجمالي عائد التحاليل المفردة
-        $revenue = DB::table('order_items')
-            ->whereNotNull('product_id')
-            ->sum('total');
+        // عائد التحاليل المفردة بعد الخصم
+        $singleNet = $singleRevenue - $singleDiscount;
 
-        // معدل الخصم
-        $rate = ($revenue + $discount) > 0
-            ? ($discount / ($revenue + $discount)) * 100
+        // عائد البكجات
+        $totalRevenue = DB::table('orders')->sum('total');
+        $packagesRevenue = $totalRevenue - $singleNet;
+
+        // حصة المندوب
+        $driverProfit = ($singleNet * 0.15) + ($packagesRevenue * 0.15);
+
+        // حصة المختبر
+        $labProfit = ($singleNet * 0.50) + ($packagesRevenue * 0.75);
+
+        // حصة الشركة
+        $companyProfit = ($singleNet * 0.35) + ($packagesRevenue * 0.10);
+
+        // هامش ربح المختبر والشركة من إجمالي الإيرادات
+        $labMargin = $totalRevenue > 0
+            ? ($labProfit / $totalRevenue) * 100
+            : 0;
+
+        $companyMargin = $totalRevenue > 0
+            ? ($companyProfit / $totalRevenue) * 100
             : 0;
 
         return [
-            Stat::make('إجمالي خصومات التحاليل المفردة', number_format($discount) . ' د.ع'),
+            Stat::make('أرباح المندوب', number_format($driverProfit) . ' د.ع'),
 
-            Stat::make('معدل الخصم على التحاليل المفردة', number_format($rate, 2) . '%'),
+            Stat::make('أرباح المختبر', number_format($labProfit) . ' د.ع'),
+
+            Stat::make('أرباح الشركة', number_format($companyProfit) . ' د.ع'),
+
+            Stat::make('هامش ربح المختبر', number_format($labMargin, 2) . '%'),
+
+            Stat::make('هامش ربح الشركة', number_format($companyMargin, 2) . '%'),
         ];
     }
 }
