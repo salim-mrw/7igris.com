@@ -1,13 +1,9 @@
 
-php artisan make:filament-exporter OrderItem
-
-
 <?php
 
 namespace App\Filament\Exports;
 
 use App\Models\OrderItem;
-use Carbon\Carbon;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
@@ -25,9 +21,8 @@ class OrderItemExporter extends Exporter
     public static function getColumns(): array
     {
         return [
-            ExportColumn::make('invoice_no')
-                ->label('*InvoiceNo')
-                ->state(fn (OrderItem $record) => $record->order_id),
+            ExportColumn::make('order_id')
+                ->label('*InvoiceNo'),
 
             ExportColumn::make('customer')
                 ->label('*Customer')
@@ -81,22 +76,13 @@ class OrderItemExporter extends Exporter
                 ->state(fn () => ''),
 
             ExportColumn::make('quantity')
-                ->label('ItemQuantity')
-                ->formatStateUsing(
-                    fn ($state) => number_format((float) $state, 2, '.', '')
-                ),
+                ->label('ItemQuantity'),
 
             ExportColumn::make('price')
-                ->label('ItemRate')
-                ->formatStateUsing(
-                    fn ($state) => number_format((float) $state, 2, '.', '')
-                ),
+                ->label('ItemRate'),
 
             ExportColumn::make('total')
-                ->label('*ItemAmount')
-                ->formatStateUsing(
-                    fn ($state) => number_format((float) $state, 2, '.', '')
-                ),
+                ->label('*ItemAmount'),
 
             ExportColumn::make('service_date')
                 ->label('Service Date')
@@ -110,52 +96,10 @@ class OrderItemExporter extends Exporter
         ];
     }
 
-    public static function getOptionsFormComponents(): array
-    {
-        return [
-            Select::make('period')
-                ->label('Export period')
-                ->options([
-                    'range' => 'Date range',
-                    'month' => 'Specific month',
-                    'year' => 'Specific year',
-                ])
-                ->default('range')
-                ->required()
-                ->live(),
-
-            DatePicker::make('from_date')
-                ->label('From date')
-                ->required()
-                ->visible(fn (Get $get) => $get('period') === 'range'),
-
-            DatePicker::make('to_date')
-                ->label('To date')
-                ->required()
-                ->visible(fn (Get $get) => $get('period') === 'range')
-                ->afterOrEqual('from_date'),
-
-            DatePicker::make('month')
-                ->label('Month')
-                ->monthYearPicker()
-                ->required()
-                ->visible(fn (Get $get) => $get('period') === 'month'),
-
-            TextInput::make('year')
-                ->label('Year')
-                ->numeric()
-                ->minValue(2000)
-                ->maxValue(2100)
-                ->required()
-                ->visible(fn (Get $get) => $get('period') === 'year'),
-        ];
-    }
-
     public static function modifyQuery(Builder $query): Builder
     {
         return $query
             ->with('order')
-            ->select('order_items.*')
             ->addSelect([
                 'first_item_id' => DB::table('order_items as first_items')
                     ->selectRaw('MIN(first_items.id)')
@@ -166,104 +110,153 @@ class OrderItemExporter extends Exporter
             ]);
     }
 
-    public static function getCompletedNotificationBody(Export $export): string
+    public static function getOptionsFormComponents(): array
     {
-        $body = 'Your invoice export has completed. '
-            . number_format($export->successful_rows)
-            . ' rows exported successfully.';
+        return [
+            Select::make('period')
+                ->label('فترة التصدير')
+                ->options([
+                    'range' => 'من تاريخ إلى تاريخ',
+                    'month' => 'شهر محدد',
+                    'year' => 'سنة محددة',
+                ])
+                ->default('range')
+                ->live()
+                ->required(),
 
-        if ($failedRowsCount = $export->getFailedRowsCount()) {
-            $body .= ' ' . number_format($failedRowsCount)
-                . ' rows failed.';
-        }
+            DatePicker::make('from_date')
+                ->label('من تاريخ')
+                ->visible(fn (Get $get) => $get('period') === 'range')
+                ->required(fn (Get $get) => $get('period') === 'range'),
 
-        return $body;
+            DatePicker::make('to_date')
+                ->label('إلى تاريخ')
+                ->visible(fn (Get $get) => $get('period') === 'range')
+                ->required(fn (Get $get) => $get('period') === 'range')
+                ->afterOrEqual('from_date'),
+
+            DatePicker::make('month')
+                ->label('الشهر')
+                ->native(false)
+                ->displayFormat('m/Y')
+                ->format('Y-m-d')
+                ->default(now()->startOfMonth()->toDateString())
+                ->visible(fn (Get $get) => $get('period') === 'month')
+                ->required(fn (Get $get) => $get('period') === 'month'),
+
+            TextInput::make('year')
+                ->label('السنة')
+                ->numeric()
+                ->minValue(2000)
+                ->maxValue(2100)
+                ->default(now()->year)
+                ->visible(fn (Get $get) => $get('period') === 'year')
+                ->required(fn (Get $get) => $get('period') === 'year'),
+        ];
     }
 
     public function getFileName(Export $export): string
     {
         return 'invoices-' . now()->format('Y-m-d-His');
     }
+
+    public static function getCompletedNotificationBody(Export $export): string
+    {
+        return 'اكتمل تصدير الفواتير. عدد الصفوف الناجحة: '
+            . number_format($export->successful_rows);
+    }
 }
 
 
 
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-
-public function order(): BelongsTo
-{
-    return $this->belongsTo(Order::class, 'order_id');
-}
 
 
-use App\Filament\Exports\OrderItemExporter;
-use Carbon\Carbon;
-use Filament\Actions\ExportAction;
-use Filament\Actions\Exports\Enums\ExportFormat;
-use Illuminate\Database\Eloquent\Builder;
 
 
-protected function getHeaderActions(): array
-{
-    return [
-        ExportAction::make('exportInvoices')
-            ->label('Export Invoices')
-            ->icon('heroicon-o-arrow-down-tray')
-            ->exporter(OrderItemExporter::class)
-            ->formats([
-                ExportFormat::Csv,
-            ])
-            ->columnMapping(false)
-            ->modifyQueryUsing(
-                function (Builder $query, array $options): Builder {
-                    return $query->whereHas(
-                        'order',
-                        function (Builder $orderQuery) use ($options) {
-                            switch ($options['period'] ?? 'range') {
-                                case 'range':
-                                    $from = Carbon::parse(
-                                        $options['from_date']
-                                    )->startOfDay();
+->headerActions([
+    ExportAction::make('exportInvoices')
+        ->label('تصدير الفواتير')
+        ->icon('heroicon-o-arrow-down-tray')
+        ->exporter(OrderItemExporter::class)
+        ->formats([
+            ExportFormat::Csv,
+        ])
+        ->modifyQueryUsing(
+            function (Builder $query, array $options): Builder {
 
-                                    $to = Carbon::parse(
-                                        $options['to_date']
-                                    )->endOfDay();
+                // الاحتفاظ بالطلبات الظاهرة وفق فلاتر الجدول
+                $orderIds = (clone $query)
+                    ->reorder()
+                    ->select('orders.id');
 
-                                    $orderQuery->whereBetween(
-                                        'created_at',
-                                        [$from, $to]
-                                    );
-                                    break;
+                // التحويل من استعلام الطلبات إلى عناصر الطلبات
+                $itemsQuery = OrderItem::query()
+                    ->whereIn('order_id', $orderIds);
 
-                                case 'month':
-                                    $month = Carbon::parse(
-                                        $options['month']
-                                    );
+                // فلترة الفترة الزمنية
+                return $itemsQuery->whereHas(
+                    'order',
+                    function (Builder $orderQuery) use ($options) {
 
-                                    $orderQuery->whereBetween(
-                                        'created_at',
-                                        [
-                                            $month->copy()->startOfMonth(),
-                                            $month->copy()->endOfMonth(),
-                                        ]
-                                    );
-                                    break;
+                        switch ($options['period'] ?? 'range') {
 
-                                case 'year':
-                                    $year = (int) $options['year'];
+                            case 'range':
+                                $from = Carbon::parse(
+                                    $options['from_date']
+                                )->startOfDay();
 
-                                    $orderQuery->whereBetween(
-                                        'created_at',
-                                        [
-                                            Carbon::create($year, 1, 1)->startOfDay(),
-                                            Carbon::create($year, 12, 31)->endOfDay(),
-                                        ]
-                                    );
-                                    break;
-                            }
+                                $to = Carbon::parse(
+                                    $options['to_date']
+                                )->endOfDay();
+
+                                $orderQuery->whereBetween(
+                                    'created_at',
+                                    [$from, $to]
+                                );
+                                break;
+
+                            case 'month':
+                                $month = Carbon::parse(
+                                    $options['month']
+                                );
+
+                                $orderQuery->whereBetween(
+                                    'created_at',
+                                    [
+                                        $month->copy()->startOfMonth(),
+                                        $month->copy()->endOfMonth(),
+                                    ]
+                                );
+                                break;
+
+                            case 'year':
+                                $year = (int) $options['year'];
+
+                                $orderQuery->whereBetween(
+                                    'created_at',
+                                    [
+                                        Carbon::create($year, 1, 1)->startOfDay(),
+                                        Carbon::create($year, 12, 31)->endOfDay(),
+                                    ]
+                                );
+                                break;
                         }
-                    );
-                }
-            ),
-    ];
-}
+                    }
+                );
+            }
+        ),
+])
+
+
+
+
+
+DatePicker::make('month')
+    ->label('الشهر')
+    ->monthYearPicker()
+    ->native(false)
+    ->displayFormat('m/Y')
+    ->format('Y-m-d')
+    ->default(now()->startOfMonth()->toDateString())
+    ->visible(fn (Get $get) => $get('period') === 'month')
+    ->required(fn (Get $get) => $get('period') === 'month'),
